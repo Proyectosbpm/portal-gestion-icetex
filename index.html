@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123f67">
+  <meta name="description" content="Portal interactivo de gestión y aprendizaje para el equipo ICETEX.">
+  <title>Portal ICETEX | Gestión y aprendizaje</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="supabase-config.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Portal ICETEX y BPM Consulting, inicio">
+      <span class="brand-logos">
+        <img src="assets/logo-bpm.png" alt="BPM Consulting">
+        <img src="assets/logo-icetex.png" alt="ICETEX">
+      </span>
+      <span class="brand-copy"><strong>Portal</strong><small>GESTIÓN Y APRENDIZAJE</small></span>
+    </a>
+    <div id="account-bar" class="account-bar" hidden>
+      <span id="user-avatar" class="avatar">I</span>
+      <span class="account-copy"><strong id="user-name"></strong><small id="user-role"></small></span>
+      <button id="logout-button" class="button button-quiet button-small" type="button">Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="login-screen" class="auth-layout">
+      <div class="auth-hero">
+        <div class="hero-orb orb-one"></div>
+        <div class="hero-orb orb-two"></div>
+        <span class="eyebrow">ICETEX · CONOCIMIENTO COMPARTIDO</span>
+        <h1>Aprender juntos.<br><em>Gestionar mejor.</em></h1>
+        <p class="hero-banner">Un espacio para consultar recursos, recorrer cursos y compartir experiencias de gestión.</p>
+        <div class="hero-points">
+          <span><b>01</b> Recursos del equipo</span>
+          <span><b>02</b> Rutas de aprendizaje</span>
+          <span><b>03</b> Avance y reconocimientos</span>
+        </div>
+        <span class="hero-decoration" aria-hidden="true">✦</span>
+      </div>
+      <div class="auth-card">
+        <span class="eyebrow">BIENVENIDO</span>
+        <h2>Iniciar sesión</h2>
+        <p class="muted">Ingresa con el usuario y la contraseña asignados por el administrador.</p>
+        <div id="connection-notice" class="notice notice-info" role="status" hidden></div>
+        <form id="login-form" class="stack-form">
+          <label for="login-username">Usuario</label>
+          <input id="login-username" name="username" autocomplete="username" minlength="3" maxlength="30" required>
+          <label for="login-password">Contraseña</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <button id="login-submit" class="button button-primary button-wide" type="submit">Ingresar <span aria-hidden="true">→</span></button>
+        </form>
+        <button id="show-bootstrap" class="text-button" type="button" hidden>Crear administrador inicial</button>
+        <p class="auth-footnote">Acceso autorizado para el equipo ICETEX</p>
+      </div>
+    </section>
+
+    <section id="bootstrap-screen" class="setup-screen" hidden>
+      <div class="setup-card">
+        <button id="back-to-login" class="text-button" type="button">← Volver al inicio</button>
+        <span class="eyebrow">CONFIGURACIÓN INICIAL</span>
+        <h1>Crear administrador</h1>
+        <p class="muted">Solo se permite mientras no exista una cuenta administradora. El token se configura como secreto en Supabase.</p>
+        <form id="bootstrap-form" class="stack-form">
+          <label>Token de activación<input name="bootstrapToken" autocomplete="off" required></label>
+          <label>Nombre completo<input name="fullName" minlength="2" maxlength="100" required></label>
+          <label>Usuario<input name="username" minlength="3" maxlength="30" autocomplete="username" required></label>
+          <label>Contraseña inicial<input name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+          <button class="button button-primary button-wide" type="submit">Crear administrador</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="password-screen" class="setup-screen" hidden>
+      <div class="setup-card">
+        <span class="eyebrow">PRIMER INGRESO</span>
+        <h1>Actualiza tu contraseña</h1>
+        <p class="muted">Por seguridad, cambia la contraseña temporal antes de continuar.</p>
+        <form id="change-password-form" class="stack-form">
+          <label>Nueva contraseña<input name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+          <label>Confirmar contraseña<input name="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+          <button class="button button-primary button-wide" type="submit">Guardar contraseña</button>
+        </form>
+      </div>
+    </section>
+
+    <section id="portal-app" class="portal-shell" hidden>
+      <aside class="sidebar">
+        <div class="sidebar-label">ESPACIO DE TRABAJO</div>
+        <nav id="main-nav" class="main-nav" aria-label="Navegación principal">
+          <button class="nav-item active" type="button" data-view="dashboard"><span>⌂</span> Inicio</button>
+          <button class="nav-item" type="button" data-view="catalog"><span>▤</span> Cursos</button>
+          <button class="nav-item" type="button" data-view="library"><span>▧</span> Biblioteca</button>
+          <button class="nav-item" type="button" data-view="announcements"><span>◉</span> Novedades</button>
+          <button class="nav-item" type="button" data-view="certificates"><span>✧</span> Certificados</button>
+          <button class="nav-item manager-only" type="button" data-view="manage" hidden><span>✎</span> Gestionar contenidos</button>
+          <button class="nav-item admin-only" type="button" data-view="users" hidden><span>♙</span> Usuarios</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-note"><span>✦</span><strong>Aprendizaje continuo</strong><small>El conocimiento crece cuando se comparte.</small></div>
+          <span class="sidebar-version">PORTAL ICETEX</span>
+        </div>
+      </aside>
+      <div class="workspace">
+        <div id="connection-app-notice" class="notice notice-error" hidden></div>
+        <div id="page-content" class="page-content"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
