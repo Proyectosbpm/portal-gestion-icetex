@@ -67,7 +67,8 @@ a { color: var(--blue); }
 .learning-visual-heading { display: flex; align-items: center; justify-content: space-between; color: #fff; font-size: 11px; font-weight: 800; }
 .learning-visual-icon { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; background: rgba(85,203,178,.2); color: #84ead2; font-size: 15px; }
 .learning-chart { display: block; width: 100%; height: auto; margin: 6px 0 0; overflow: visible; }
-.learning-chart-labels { display: flex; justify-content: space-between; padding: 0 2px; color: #d3e6ee; font-size: 8px; font-weight: 700; }
+.learning-chart-labels { display: flex; justify-content: space-between; gap: 12px; padding: 0 2px; color: #d3e6ee; font-size: 8px; font-weight: 700; }
+.learning-chart-labels span + span::before { content: "→"; margin-right: 7px; color: #f1c86c; }
 .hero-points { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 18px; }
 .hero-points span { display: flex; align-items: center; gap: 12px; color: #eff8fa; font-size: 12px; }
 .hero-points b { color: #f1c86c; font-size: 10px; letter-spacing: .8px; }
