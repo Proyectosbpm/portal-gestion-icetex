@@ -106,7 +106,16 @@ function setScreens(screen) {
 async function invokePortalApi(body) {
   const { data, error } = await supabase.functions.invoke("portal-api", { body });
   if (error) {
-    throw new Error(data?.error || error.message || "No se pudo completar la operación.");
+    let detail = data?.error;
+    if (!detail && error.context instanceof Response) {
+      try {
+        const responseBody = await error.context.clone().json();
+        detail = responseBody?.error;
+      } catch {
+        detail = "";
+      }
+    }
+    throw new Error(detail || error.message || "No se pudo completar la operación.");
   }
   if (data?.error) throw new Error(data.error);
   return data;
@@ -537,7 +546,7 @@ function userOptions(users) {
   return users.map((user) => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.full_name)} · ${escapeHtml(user.username)}</option>`).join("");
 }
 
-function renderManagePage(courses, users, modules, attempts) {
+function renderManagePage(courses, users, modules, attempts, attemptsError = "") {
   const assignmentOptions = userOptions(users);
   const attemptRows = attempts.map((attempt) => `<tr>
     <td><strong>${escapeHtml(attempt.full_name)}</strong><div class="inline-note">${escapeHtml(attempt.username)}</div></td>
@@ -625,6 +634,7 @@ function renderManagePage(courses, users, modules, attempts) {
     </div>
     <h2 class="section-title">Notas de evaluaciones presentadas</h2>
     <p class="inline-note">El gestor puede corregir la nota de cada intento. Se aprueba con el porcentaje definido para el curso y la aprobación se considera para emitir el certificado.</p>
+    ${attemptsError ? `<div class="notice notice-error" role="status">No se pudieron cargar las evaluaciones: ${escapeHtml(attemptsError)}</div>` : ""}
     ${attemptRows ? `<div class="table-wrap"><table><thead><tr><th>Usuario</th><th>Curso / evaluación</th><th>Presentada</th><th>Nota</th><th>Estado</th><th>Registrar nota (0-100)</th></tr></thead><tbody>${attemptRows}</tbody></table></div>` : `<div class="empty-state">Todavía no hay evaluaciones presentadas para calificar.</div>`}
     <h2 class="section-title">Cursos gestionados</h2>${courseList}`;
   cachedCourses = courses;
@@ -634,16 +644,23 @@ function renderManagePage(courses, users, modules, attempts) {
 async function loadManage() {
   const content = $("#page-content");
   content.innerHTML = `${pageHeading(...VIEW_LABELS.manage)}<div class="empty-state">Cargando herramientas de gestión…</div>`;
-  const [coursesResult, usersResult, modulesResult, attemptsResult] = await Promise.all([
+  const [coursesResult, usersResult, modulesResult] = await Promise.all([
     supabase.from("courses").select("id,title,description,category,visibility,status,created_at").order("created_at", { ascending: false }),
     supabase.from("profiles").select("id,username,full_name,role,active").eq("active", true).order("full_name"),
-    supabase.from("course_modules").select("id,course_id,title,sort_order").order("sort_order"),
-    invokePortalApi({ action: "list_quiz_attempts" })
+    supabase.from("course_modules").select("id,course_id,title,sort_order").order("sort_order")
   ]);
   for (const result of [coursesResult, usersResult, modulesResult]) {
     if (result.error) throw result.error;
   }
-  renderManagePage(coursesResult.data || [], usersResult.data || [], modulesResult.data || [], attemptsResult.attempts || []);
+  let attempts = [];
+  let attemptsError = "";
+  try {
+    const attemptsResult = await invokePortalApi({ action: "list_quiz_attempts" });
+    attempts = attemptsResult.attempts || [];
+  } catch (error) {
+    attemptsError = errorMessage(error);
+  }
+  renderManagePage(coursesResult.data || [], usersResult.data || [], modulesResult.data || [], attempts, attemptsError);
 }
 
 function renderUsersPage(users) {
