@@ -34,6 +34,10 @@ Aplicación web independiente para compartir recursos de gestión y ofrecer curs
    Al publicar, agregar el origen HTTPS de GitHub Pages a `APP_ALLOWED_ORIGINS`. La función usa las claves de Supabase disponibles en su entorno; ninguna clave privilegiada debe exponerse al navegador.
 6. Servir esta carpeta desde un servidor HTTP local o publicar sus archivos estáticos en un hosting HTTPS. Abrir **Crear administrador inicial** e ingresar el token configurado.
 
+## Solución de problemas
+
+Si al crear un curso aparece `new row violates row-level security policy for table "courses"`, ejecuta `supabase/fix-course-creation-rls.sql` en el SQL Editor del proyecto Supabase. El script sincroniza la función y la política de inserción sin desactivar Row Level Security, y asigna `created_by` desde el usuario autenticado en la base de datos. Confirma también que tu perfil tenga rol `admin` o `gestor`, esté activo y ya haya cambiado su contraseña inicial. La aplicación valida que el perfil coincida con la sesión autenticada; si informa que no coinciden, cierra sesión y vuelve a ingresar. Si el error RLS continúa, el mensaje incluye el proyecto Supabase y el resultado de validar el rol: compara ese proyecto con el del SQL Editor y confirma que el trigger `course_creator` esté habilitado allí.
+
 ## Controles de seguridad
 
 - No hay registro público. El alta, desactivación y restablecimiento de cuentas requiere un administrador.

@@ -252,6 +252,22 @@ begin
 end
 $$;
 
+create or replace function public.set_course_creator()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.created_by := coalesce((select auth.uid()), new.created_by);
+  return new;
+end;
+$$;
+
+drop trigger if exists course_creator on public.courses;
+create trigger course_creator
+before insert on public.courses
+for each row execute function public.set_course_creator();
+
 drop trigger if exists course_comment_author on public.course_comments;
 create trigger course_comment_author
 before insert on public.course_comments

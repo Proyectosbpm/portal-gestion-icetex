@@ -784,6 +784,10 @@ async function createCourse(form) {
   setBusy(submit, true, "Creando curso…");
   let createdCourse;
   try {
+    const creatorId = currentUser?.id;
+    if (!creatorId || currentProfile?.id !== creatorId) {
+      throw new Error("La sesión de usuario y el perfil no coinciden. Cierra sesión y vuelve a ingresar.");
+    }
     const { data: course, error } = await supabase
       .from("courses")
       .insert({
@@ -791,16 +795,28 @@ async function createCourse(form) {
         category,
         description,
         visibility,
-        status: "draft",
-        created_by: currentProfile.id
+        status: "draft"
       })
       .select("id")
       .single();
-    if (error) throw error;
+    if (error) {
+      if (error.code === "42501" && /row-level security/i.test(error.message || "")) {
+        const projectRef = new URL(CONFIG.url).hostname.split(".")[0];
+        const { data: canManage, error: authorizationError } = await supabase.rpc("is_content_manager");
+        if (authorizationError) {
+          throw new Error(`No se pudo validar el permiso en el proyecto ${projectRef}: ${errorMessage(authorizationError)}`);
+        }
+        if (canManage !== true) {
+          throw new Error(`La sesión no pasa la validación de administrador o gestor en el proyecto ${projectRef}. Cierra sesión y vuelve a ingresar; si persiste, revisa el rol y estado del perfil.`);
+        }
+        throw new Error(`El proyecto ${projectRef} sí reconoce tu rol, pero rechaza la inserción. Verifica que el trigger course_creator esté habilitado en ese mismo proyecto.`);
+      }
+      throw error;
+    }
     createdCourse = course;
     if (visibility === "assigned") {
       const { error: assignmentError } = await supabase.from("course_assignments").insert(
-        assigneeIds.map((userId) => ({ course_id: course.id, user_id: userId, assigned_by: currentProfile.id }))
+        assigneeIds.map((userId) => ({ course_id: course.id, user_id: userId, assigned_by: creatorId }))
       );
       if (assignmentError) throw assignmentError;
     }
