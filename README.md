@@ -9,6 +9,7 @@ Aplicación web independiente para compartir recursos de gestión y ofrecer curs
 - Catálogo de cursos de acceso general o asignados por un administrador o gestor.
 - Biblioteca de documentos, módulos, enlaces y videos cargados.
 - Evaluación final por curso; el gestor puede ajustar la nota de cada intento presentado. La nota oficial cuenta para aprobar y emitir el certificado al completar los módulos y alcanzar el porcentaje mínimo del curso (90% por defecto).
+- Certificados imprimibles en formato diploma horizontal, con fecha de emisión y código de verificación.
 - Anuncios, comentarios por curso y seguimiento de avance.
 - Apariencia mensual configurable por el administrador, con colores y carga manual de imagen; incluye un fondo navideño inicial.
 - Archivos privados en Supabase Storage. Límite por archivo: 50 MB, compatible con el plan Free de Supabase.

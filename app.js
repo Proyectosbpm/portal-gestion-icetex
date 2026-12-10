@@ -402,25 +402,66 @@ async function loadCertificates() {
     <span class="card-kicker">CERTIFICADO DE FINALIZACIÓN</span>
     <h3>${escapeHtml(certificate.course_title)}</h3>
     <p>Emitido el ${formatDate(certificate.issued_at)} · Código ${escapeHtml(certificate.id.slice(0, 8).toUpperCase())}</p>
-    <button class="button button-outline" type="button" data-print-certificate="${escapeHtml(certificate.id)}">Imprimir certificado</button>
+    <button class="button button-outline" type="button" data-print-certificate="${escapeHtml(certificate.id)}">Ver e imprimir diploma</button>
   </article>`).join("");
   content.innerHTML = `${pageHeading(...VIEW_LABELS.certificates)}
     <div class="content-grid">${cards || `<div class="empty-state">Cuando completes todos los módulos y apruebes la evaluación con al menos 90%, tu certificado aparecerá aquí.</div>`}</div>`;
   state.certificates = data || [];
 }
 
-function printCertificate(certificateId) {
+async function printCertificate(certificateId) {
   const certificate = state.certificates.find((item) => item.id === certificateId);
   if (!certificate) throw new Error("No se encontró el certificado.");
   const printWindow = window.open("", "_blank");
   if (!printWindow) throw new Error("El navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio.");
   printWindow.opener = null;
+  const bpmLogo = escapeHtml(new URL("assets/logo-bpm.png", document.baseURI).href);
+  const icetexLogo = escapeHtml(new URL("assets/logo-icetex.png", document.baseURI).href);
   printWindow.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Certificado ICETEX</title>
-    <style>body{margin:0;padding:60px;font-family:Georgia,serif;color:#173b5b;text-align:center}.frame{border:6px double #b89344;padding:60px 30px;min-height:450px;display:grid;align-content:center}h1{font-size:38px;margin:12px}p{font-size:18px;line-height:1.6}.seal{color:#168477;font:700 13px Arial,sans-serif;letter-spacing:2px}.code{margin-top:32px;font:12px Arial,sans-serif;color:#667}</style>
-    </head><body><main class="frame"><div class="seal">PORTAL DE GESTIÓN Y APRENDIZAJE · ICETEX</div><h1>Certificado de finalización</h1>
-    <p>Se certifica que <strong>${escapeHtml(currentProfile.full_name)}</strong><br>completó y aprobó el curso<br><strong>${escapeHtml(certificate.course_title)}</strong>.</p>
-    <p>Fecha de emisión: ${formatDate(certificate.issued_at)}</p><div class="code">Código de verificación: ${escapeHtml(certificate.id)}</div></main></body></html>`);
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      @page { size: A4 landscape; margin: 0; }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 10mm; background: #e8eef2; color: #173b5b; font-family: Georgia, serif; }
+      .diploma { position: relative; width: 277mm; min-height: 190mm; margin: auto; padding: 8mm; background: white; border: 2px solid #c5a15b; outline: 1px solid #d8c28e; outline-offset: -6px; text-align: center; }
+      .diploma-inner { min-height: 172mm; padding: 6mm 14mm; border: 1px solid #d8c28e; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3mm; }
+      .brands { display: flex; align-items: center; justify-content: center; gap: 12mm; }
+      .brands img { display: block; width: auto; max-width: 46mm; height: 15mm; object-fit: contain; }
+      .eyebrow, .description, .details, .code { font-family: Arial, sans-serif; }
+      .eyebrow { color: #427782; font-size: 10px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+      h1 { margin: 1mm 0 0; color: #123f67; font-size: 37px; font-weight: normal; }
+      .ornament { color: #b89344; font-size: 18px; line-height: 1; }
+      .description { margin: 0; color: #566b79; font-size: 14px; line-height: 1.4; }
+      .recipient { max-width: 100%; margin: 0; color: #123f67; font-size: 30px; font-weight: normal; overflow-wrap: anywhere; }
+      .course { max-width: 100%; margin: 0; color: #173b5b; font-size: 21px; overflow-wrap: anywhere; }
+      .footer { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8mm; }
+      .details { flex: 1; color: #566b79; font-size: 11px; line-height: 1.5; text-align: left; }
+      .seal { display: grid; width: 19mm; height: 19mm; flex: none; place-items: center; border: 3px double #b89344; border-radius: 50%; color: #b89344; font: bold 21px Georgia, serif; }
+      .code { flex: 1; color: #566b79; font-size: 10px; line-height: 1.5; text-align: right; overflow-wrap: anywhere; }
+      @media print { body { padding: 10mm; background: white; } }
+      @media screen and (max-width: 800px) { body { overflow-x: auto; } }
+    </style>
+    </head><body><main class="diploma"><div class="diploma-inner">
+      <header class="brands"><img src="${bpmLogo}" alt="BPM Consulting"><img src="${icetexLogo}" alt="ICETEX"></header>
+      <div class="eyebrow">Portal de gestión y aprendizaje · ICETEX</div>
+      <h1>Certificado de finalización</h1>
+      <div class="ornament" aria-hidden="true">✦ ───── ✦</div>
+      <p class="description">Se certifica que</p>
+      <p class="recipient">${escapeHtml(currentProfile.full_name)}</p>
+      <p class="description">completó y aprobó el curso</p>
+      <p class="course">${escapeHtml(certificate.course_title)}</p>
+      <footer class="footer">
+        <div class="details">Fecha de emisión<br><strong>${formatDate(certificate.issued_at)}</strong></div>
+        <div class="seal" aria-hidden="true">✦</div>
+        <div class="code">Código de verificación<br>${escapeHtml(certificate.id)}</div>
+      </footer>
+    </div></main></body></html>`);
   printWindow.document.close();
+  try {
+    await Promise.all([...printWindow.document.images].map((image) => image.decode()));
+  } catch {
+    throw new Error("No se pudieron cargar los logos del certificado. Revisa tu conexión e inténtalo nuevamente.");
+  }
   printWindow.focus();
   printWindow.print();
 }
@@ -1433,7 +1474,7 @@ function attachEvents() {
       if (target.dataset.userActive) await setUserActive(target.dataset.userActive, target.dataset.active !== "true", target);
       if (target.dataset.courseStatus) await setCourseStatus(target.dataset.courseStatus, target.dataset.status, target);
       if (target.dataset.hideComment) await hideComment(target.dataset.hideComment, target.dataset.hidden === "true", target);
-      if (target.dataset.printCertificate) printCertificate(target.dataset.printCertificate);
+      if (target.dataset.printCertificate) await printCertificate(target.dataset.printCertificate);
       if (target.id === "generate-password") $("#create-user-form").elements.password.value = generateTemporaryPassword();
       if (target.id === "generate-reset-password") $("#reset-password-form").elements.password.value = generateTemporaryPassword();
     } catch (error) {
