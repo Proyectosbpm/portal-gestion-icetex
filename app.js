@@ -4,8 +4,17 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const CONFIG = window.ICETEX_PORTAL_CONFIG || {};
 const FILE_LIMIT = 50 * 1024 * 1024;
+const THEME_IMAGE_LIMIT = 10 * 1024 * 1024;
+const THEME_IMAGE_BUCKET = "portal-themes";
 const AUTH_EMAIL_DOMAIN = "portal.invalid";
 const ROLE_LABELS = { admin: "Administrador", gestor: "Gestor de contenidos", usuario: "Usuario" };
+const DEFAULT_PORTAL_THEME = {
+  themeName: "Navidad",
+  pageColor: "#f4f7fa",
+  primaryColor: "#123f67",
+  accentColor: "#d7a23b",
+  backgroundImageUrl: "assets/seasonal-christmas.png"
+};
 const VIEW_LABELS = {
   dashboard: ["Inicio", "Un espacio para compartir conocimiento y avanzar en equipo."],
   catalog: ["Cursos", "Explora rutas de aprendizaje y continúa donde te quedaste."],
@@ -13,6 +22,7 @@ const VIEW_LABELS = {
   announcements: ["Novedades", "Actualizaciones y anuncios del equipo."],
   certificates: ["Certificados", "Reconocimientos de tus cursos completados."],
   manage: ["Gestionar contenidos", "Crea cursos, módulos, recursos y evaluaciones."],
+  appearance: ["Apariencia mensual", "Actualiza el estilo y la imagen del portal."],
   users: ["Usuarios", "Administra las cuentas y los permisos del portal."]
 };
 
@@ -24,6 +34,9 @@ let currentCourseId;
 let currentQuiz;
 let cachedCourses = [];
 let cachedModules = [];
+let activePortalTheme = { ...DEFAULT_PORTAL_THEME };
+let themePreviewObjectUrl;
+let themePreviewFile;
 const state = { certificates: [], announcements: [] };
 let toastTimer;
 
@@ -89,6 +102,65 @@ function setBusy(button, busy, label = "Procesando…") {
 
 function errorMessage(error) {
   return error?.message || "Ocurrió un error inesperado. Intenta nuevamente.";
+}
+
+function normalizePortalTheme(row) {
+  const theme = {
+    themeName: String(row?.theme_name || DEFAULT_PORTAL_THEME.themeName).trim(),
+    pageColor: String(row?.page_color || DEFAULT_PORTAL_THEME.pageColor),
+    primaryColor: String(row?.primary_color || DEFAULT_PORTAL_THEME.primaryColor),
+    accentColor: String(row?.accent_color || DEFAULT_PORTAL_THEME.accentColor),
+    backgroundImageUrl: String(row?.background_image_url ?? DEFAULT_PORTAL_THEME.backgroundImageUrl).trim()
+  };
+  if (!theme.themeName || theme.themeName.length > 60) throw new Error("El nombre del estilo debe tener entre 1 y 60 caracteres.");
+  if (![theme.pageColor, theme.primaryColor, theme.accentColor].every((color) => /^#[0-9a-f]{6}$/i.test(color))) {
+    throw new Error("La configuración del estilo contiene un color inválido.");
+  }
+  getThemeImageUrl(theme.backgroundImageUrl);
+  return theme;
+}
+
+function getThemeImageUrl(value) {
+  const image = String(value || "").trim();
+  if (!image) return "";
+  if (image === DEFAULT_PORTAL_THEME.backgroundImageUrl) return new URL(image, document.baseURI).href;
+  const url = new URL(image);
+  const supabaseOrigin = new URL(CONFIG.url).origin;
+  const bucketPath = `/storage/v1/object/public/${THEME_IMAGE_BUCKET}/`;
+  if (url.protocol !== "https:" || url.origin !== supabaseOrigin || !url.pathname.startsWith(bucketPath)) {
+    throw new Error("La imagen del estilo debe ser la imagen navideña del portal o un archivo del bucket de temas.");
+  }
+  return url.href;
+}
+
+function cssImageValue(imageUrl) {
+  const escapedImageUrl = imageUrl.replace(/["\\\n\r]/g, "\\$&");
+  return imageUrl ? `url("${escapedImageUrl}")` : "none";
+}
+
+function applyPortalTheme(theme) {
+  activePortalTheme = { ...theme };
+  const root = document.documentElement;
+  const rgb = theme.pageColor.slice(1).match(/.{2}/g).map((value) => parseInt(value, 16)).join(", ");
+  const imageUrl = getThemeImageUrl(theme.backgroundImageUrl);
+  root.style.setProperty("--page", theme.pageColor);
+  root.style.setProperty("--page-rgb", rgb);
+  root.style.setProperty("--navy", theme.primaryColor);
+  root.style.setProperty("--blue", theme.primaryColor);
+  root.style.setProperty("--gold", theme.accentColor);
+  root.style.setProperty("--portal-background-image", cssImageValue(imageUrl));
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = theme.primaryColor;
+}
+
+async function loadActivePortalTheme() {
+  const { data, error } = await supabase
+    .from("portal_theme_settings")
+    .select("theme_name,page_color,primary_color,accent_color,background_image_url")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error) throw error;
+  applyPortalTheme(normalizePortalTheme(data));
 }
 
 function isManager() {
@@ -359,6 +431,10 @@ async function loadView(viewName) {
     showToast("No tienes permiso para abrir esta sección.", "error");
     return;
   }
+  if (viewName === "appearance" && currentProfile?.role !== "admin") {
+    showToast("Solo un administrador puede cambiar la apariencia del portal.", "error");
+    return;
+  }
   if (viewName === "manage" && !isManager()) {
     showToast("No tienes permiso para gestionar contenidos.", "error");
     return;
@@ -372,6 +448,7 @@ async function loadView(viewName) {
     if (viewName === "announcements") await loadAnnouncements();
     if (viewName === "certificates") await loadCertificates();
     if (viewName === "manage") await loadManage();
+    if (viewName === "appearance") await loadAppearance();
     if (viewName === "users") await loadUsers();
   } catch (error) {
     $("#page-content").innerHTML = `${pageHeading(...VIEW_LABELS[viewName])}<div class="empty-state">No se pudo cargar esta sección: ${escapeHtml(errorMessage(error))}</div>`;
@@ -663,6 +740,143 @@ async function loadManage() {
   renderManagePage(coursesResult.data || [], usersResult.data || [], modulesResult.data || [], attempts, attemptsError);
 }
 
+function updatePortalThemePreview(form) {
+  const preview = $("#portal-theme-preview");
+  if (!preview) return;
+  const file = form.elements.backgroundImage.files[0] || null;
+  if (file !== themePreviewFile) {
+    if (themePreviewObjectUrl) URL.revokeObjectURL(themePreviewObjectUrl);
+    themePreviewObjectUrl = file ? URL.createObjectURL(file) : "";
+    themePreviewFile = file;
+  }
+  const imageUrl = themePreviewObjectUrl || (form.elements.removeBackground.checked
+    ? ""
+    : getThemeImageUrl(activePortalTheme.backgroundImageUrl));
+  preview.style.backgroundColor = form.elements.pageColor.value;
+  preview.style.backgroundImage = cssImageValue(imageUrl);
+  preview.style.setProperty("--theme-preview-primary", form.elements.primaryColor.value);
+  preview.style.setProperty("--theme-preview-accent", form.elements.accentColor.value);
+  $("#portal-theme-preview-name").textContent = form.elements.themeName.value || "Estilo del portal";
+}
+
+function renderAppearancePage(theme) {
+  $("#page-content").innerHTML = `${pageHeading(...VIEW_LABELS.appearance)}
+    <div class="content-grid theme-editor-grid">
+      <article class="panel form-panel">
+        <h2>Estilo activo</h2>
+        <p class="inline-note">Al guardar, el estilo se activa aquí; las demás personas lo verán al recargar el portal.</p>
+        <form id="portal-theme-form" class="stack-form">
+          <label>Nombre del estilo<input class="field-control" name="themeName" maxlength="60" value="${escapeHtml(theme.themeName)}" required></label>
+          <div class="theme-color-grid">
+            <label>Fondo<input class="theme-color-input" name="pageColor" type="color" value="${escapeHtml(theme.pageColor)}"></label>
+            <label>Color principal<input class="theme-color-input" name="primaryColor" type="color" value="${escapeHtml(theme.primaryColor)}"></label>
+            <label>Color de acento<input class="theme-color-input" name="accentColor" type="color" value="${escapeHtml(theme.accentColor)}"></label>
+          </div>
+          <label>Imagen temática (PNG, JPG o WebP; máximo 10 MB)
+            <input class="field-control" name="backgroundImage" type="file" accept="image/png,image/jpeg,image/webp">
+          </label>
+          <label class="quiz-option"><input name="removeBackground" type="checkbox"><span>Quitar la imagen de fondo</span></label>
+          <p class="inline-note">Las imágenes cargadas se guardan en un bucket público para que puedan verse en el portal.</p>
+          <button class="button button-primary" type="submit">Activar estilo en el portal</button>
+        </form>
+      </article>
+      <article class="panel form-panel">
+        <h2>Vista previa</h2>
+        <div id="portal-theme-preview" class="portal-theme-preview">
+          <div class="portal-theme-preview-card">
+            <span>PORTAL ICETEX</span>
+            <strong id="portal-theme-preview-name">${escapeHtml(theme.themeName)}</strong>
+            <small>Aprender juntos. Gestionar mejor.</small>
+          </div>
+        </div>
+        <p class="inline-note">La imagen de Navidad está configurada como estilo inicial. Puedes reemplazarla cuando cambie la temporada.</p>
+      </article>
+    </div>`;
+  const form = $("#portal-theme-form");
+  form.addEventListener("input", () => updatePortalThemePreview(form));
+  form.addEventListener("change", () => updatePortalThemePreview(form));
+  updatePortalThemePreview(form);
+}
+
+async function loadAppearance() {
+  const { data, error } = await supabase
+    .from("portal_theme_settings")
+    .select("theme_name,page_color,primary_color,accent_color,background_image_url")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error) throw error;
+  const theme = normalizePortalTheme(data);
+  applyPortalTheme(theme);
+  renderAppearancePage(theme);
+}
+
+async function savePortalTheme(form) {
+  const values = new FormData(form);
+  const themeName = String(values.get("themeName") || "").trim();
+  const file = form.elements.backgroundImage.files[0] || null;
+  if (!themeName) throw new Error("Escribe un nombre para el estilo.");
+  if (file && file.size > THEME_IMAGE_LIMIT) throw new Error("La imagen del estilo supera el límite de 10 MB.");
+  const fileType = file ? detectedFileType(file) : "";
+  if (file && !["image/jpeg", "image/png", "image/webp"].includes(fileType)) {
+    throw new Error("La imagen debe ser PNG, JPG o WebP.");
+  }
+  let theme = normalizePortalTheme({
+    theme_name: themeName,
+    page_color: values.get("pageColor"),
+    primary_color: values.get("primaryColor"),
+    accent_color: values.get("accentColor"),
+    background_image_url: form.elements.removeBackground.checked ? "" : activePortalTheme.backgroundImageUrl
+  });
+  const submit = form.querySelector('button[type="submit"]');
+  setBusy(submit, true, file ? "Subiendo imagen…" : "Activando estilo…");
+  let uploadedPath;
+  let settingsSaved = false;
+  try {
+    if (file) {
+      const fileName = file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-120);
+      const storagePath = `themes/${crypto.randomUUID()}-${fileName}`;
+      const { error: uploadError } = await supabase.storage
+        .from(THEME_IMAGE_BUCKET)
+        .upload(storagePath, file, { contentType: fileType, cacheControl: "3600", upsert: false });
+      if (uploadError) throw uploadError;
+      uploadedPath = storagePath;
+      const { data: publicUrl } = supabase.storage.from(THEME_IMAGE_BUCKET).getPublicUrl(storagePath);
+      if (!publicUrl?.publicUrl) throw new Error("Supabase no devolvió la URL pública de la imagen.");
+      theme = normalizePortalTheme({
+        theme_name: theme.themeName,
+        page_color: theme.pageColor,
+        primary_color: theme.primaryColor,
+        accent_color: theme.accentColor,
+        background_image_url: publicUrl.publicUrl
+      });
+    }
+    const { error } = await supabase.from("portal_theme_settings").upsert({
+      id: 1,
+      theme_name: theme.themeName,
+      page_color: theme.pageColor,
+      primary_color: theme.primaryColor,
+      accent_color: theme.accentColor,
+      background_image_url: theme.backgroundImageUrl,
+      updated_at: new Date().toISOString()
+    }, { onConflict: "id" });
+    if (error) throw error;
+    settingsSaved = true;
+    applyPortalTheme(theme);
+    showToast("Estilo actualizado para todas las personas.");
+    renderAppearancePage(theme);
+  } catch (error) {
+    if (uploadedPath && !settingsSaved) {
+      const { error: cleanupError } = await supabase.storage.from(THEME_IMAGE_BUCKET).remove([uploadedPath]);
+      if (cleanupError) {
+        throw new Error(`${errorMessage(error)} No se pudo limpiar la imagen subida: ${errorMessage(cleanupError)}`);
+      }
+    }
+    throw error;
+  } finally {
+    setBusy(submit, false);
+  }
+}
+
 function renderUsersPage(users) {
   const rows = users.map((user) => `<tr>
     <td><strong>${escapeHtml(user.full_name)}</strong><div class="inline-note">${escapeHtml(user.username)}</div></td>
@@ -809,7 +1023,7 @@ async function createCourse(form) {
         if (canManage !== true) {
           throw new Error(`La sesión no pasa la validación de administrador o gestor en el proyecto ${projectRef}. Cierra sesión y vuelve a ingresar; si persiste, revisa el rol y estado del perfil.`);
         }
-        throw new Error(`El proyecto ${projectRef} sí reconoce tu rol, pero rechaza la inserción. Verifica que el trigger course_creator esté habilitado en ese mismo proyecto.`);
+        throw new Error(`El proyecto ${projectRef} reconoce tu rol, pero sigue rechazando la inserción. Confirma que el script actualizado de creación de cursos se ejecutó en ese proyecto.`);
       }
       throw error;
     }
@@ -1110,6 +1324,7 @@ async function handleSubmit(event) {
     "comment-form": createComment,
     "announcement-form": createAnnouncement,
     "create-course-form": createCourse,
+    "portal-theme-form": savePortalTheme,
     "create-module-form": createModule,
     "create-resource-form": createResource,
     "create-question-form": addQuizQuestion,
@@ -1252,6 +1467,12 @@ async function initialize() {
   }
   try {
     supabase = createClient(CONFIG.url, CONFIG.publishableKey);
+    applyPortalTheme(DEFAULT_PORTAL_THEME);
+    try {
+      await loadActivePortalTheme();
+    } catch (error) {
+      showNotice("#connection-notice", `No se pudo cargar el estilo del portal: ${errorMessage(error)}`, "error");
+    }
     supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") resetToLogin();
     });

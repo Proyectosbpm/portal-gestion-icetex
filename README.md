@@ -10,6 +10,7 @@ Aplicación web independiente para compartir recursos de gestión y ofrecer curs
 - Biblioteca de documentos, módulos, enlaces y videos cargados.
 - Evaluación final por curso; el gestor puede ajustar la nota de cada intento presentado. La nota oficial cuenta para aprobar y emitir el certificado al completar los módulos y alcanzar el porcentaje mínimo del curso (90% por defecto).
 - Anuncios, comentarios por curso y seguimiento de avance.
+- Apariencia mensual configurable por el administrador, con colores y carga manual de imagen; incluye un fondo navideño inicial.
 - Archivos privados en Supabase Storage. Límite por archivo: 50 MB, compatible con el plan Free de Supabase.
 
 ## Configuración
@@ -36,12 +37,14 @@ Aplicación web independiente para compartir recursos de gestión y ofrecer curs
 
 ## Solución de problemas
 
-Si al crear un curso aparece `new row violates row-level security policy for table "courses"`, ejecuta `supabase/fix-course-creation-rls.sql` en el SQL Editor del proyecto Supabase. El script sincroniza la función y la política de inserción sin desactivar Row Level Security, y asigna `created_by` desde el usuario autenticado en la base de datos. Confirma también que tu perfil tenga rol `admin` o `gestor`, esté activo y ya haya cambiado su contraseña inicial. La aplicación valida que el perfil coincida con la sesión autenticada; si informa que no coinciden, cierra sesión y vuelve a ingresar. Si el error RLS continúa, el mensaje incluye el proyecto Supabase y el resultado de validar el rol: compara ese proyecto con el del SQL Editor y confirma que el trigger `course_creator` esté habilitado allí.
+Si al crear un curso aparece `new row violates row-level security policy for table "courses"`, ejecuta `supabase/fix-course-creation-rls.sql` en el SQL Editor del proyecto Supabase. El script mantiene RLS: exige un perfil `admin` o `gestor` autorizado para crear cursos, permite a esos perfiles leer el curso recién insertado y el trigger asigna `created_by` desde `auth.uid()`. Confirma que el perfil esté activo y ya haya cambiado su contraseña inicial. La aplicación valida que el perfil coincida con la sesión autenticada; si informa que no coinciden, cierra sesión y vuelve a ingresar. Si el error persiste, el mensaje incluye el proyecto y el resultado de validar el rol; compara ese proyecto con el del SQL Editor y confirma que ejecutaste la versión actualizada del script.
+
+Para un proyecto ya creado, ejecuta también `supabase/monthly-theme.sql` en el SQL Editor antes de publicar la nueva interfaz. El módulo **Apariencia** está disponible para administradores; al guardar colores e imagen, el estilo se activa inmediatamente y las demás sesiones lo verán al recargar el portal. Las imágenes de temporada se guardan en un bucket público de imágenes decorativas; los archivos de cursos siguen siendo privados.
 
 ## Controles de seguridad
 
 - No hay registro público. El alta, desactivación y restablecimiento de cuentas requiere un administrador.
-- Las tablas aplican Row Level Security y la biblioteca de archivos es privada.
+- Las tablas aplican Row Level Security; la biblioteca de archivos es privada y solo el bucket de imágenes temáticas es público.
 - Las respuestas correctas de las evaluaciones solo están disponibles en servidor; el navegador recibe las preguntas y opciones, no la clave.
 - Antes de cargar documentos, verificar que no contengan información reservada o datos personales que no deban compartirse con el curso.
 - La aplicación no recopila IP ni ubicación.

@@ -36,12 +36,16 @@ create trigger course_creator
 before insert on public.courses
 for each row execute function public.set_course_creator();
 
+drop policy if exists "portal_courses_read" on public.courses;
+-- Managers must be able to read an inserted row without looking it up again.
+create policy "portal_courses_read" on public.courses
+for select to authenticated
+using ((select public.is_content_manager()) or (select public.can_access_course(id)));
+
 drop policy if exists "portal_courses_insert" on public.courses;
+-- The BEFORE INSERT trigger sets created_by; this policy keeps creation manager-only.
 create policy "portal_courses_insert" on public.courses
 for insert to authenticated
-with check (
-  (select public.is_content_manager())
-  and created_by = (select auth.uid())
-);
+with check ((select public.is_content_manager()));
 
 commit;
